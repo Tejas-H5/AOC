@@ -1266,14 +1266,16 @@ x.x.@@@.x.
 		fmt.println("--- DAY 10 ---")
 
 		example := strings.trim_space(`
-[.##.] (0) (1) (0,2) (3) (0) {5,0,5,0}
+[.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
+[...#.] (0,2,3,4) (2,3) (0,4) (0,1,2) (1,2,3,4) {7,5,12,7,2}
+[.###.#] (0,1,2,3,4) (0,3,4) (0,1,2,4,5) (1,2) {10,11,11,5,10,5}
 `)
 // [.##.] (3) (1,3) (2) (2,3) (0,2) (0,1) {3,5,4,7}
 // [...#.] (0,2,3,4) (2,3) (0,4) (0,1,2) (1,2,3,4) {7,5,12,7,2}
 // [.###.#] (0,1,2,3,4) (0,3,4) (0,1,2,4,5) (1,2) {10,11,11,5,10,5}
 // [##.##.#.#] (0,1,2,4,5,6,8) (0,2,5,8) (0,4,5,7,8) (1,2) (0,3,4,5,7,8) (1,4,8) (0,4,6,8) (0,1,3,4,5,6,7,8) (1,3,4,5,7) (1,2,3,5,6,7) (0,1,3,5) {58,69,34,47,68,71,40,40,58}
 
-		text := example// read_file("./day10.txt")
+		text := read_file("./day10.txt")
 
 		Machine :: struct {
 			wanted_indicator_lights: []bool, // bit set ?? Will try without it, come back and fix it later
@@ -1363,6 +1365,64 @@ x.x.@@@.x.
 		part_1 :: false
 		fewest_required := 0
 
+		try_button_presses :: proc(machine: Machine, bit_mask: uint, config: []bool, target: []bool) -> (int, bool) {
+			slice.zero(config)
+
+			buttons_pressed := 0
+			for b, i in machine.buttons {
+				if bit_mask & (1 << uint(i)) != 0 {
+					// fmt.print(i, " ")
+					buttons_pressed += 1
+					for idx in b.light_indices {
+						config[idx] = !config[idx]
+					}
+				}
+			}
+
+			ok := slice.equal(config, target)
+			return buttons_pressed, ok
+		}
+
+		get_num_combinations :: proc(count: int) -> uint {
+			num_combinations: uint = 0
+			for i in uint(0)..<uint(count) {
+				num_combinations |= (1 << i)
+			}
+			return num_combinations
+		}
+
+		get_min_num_presses_for_configuration :: proc(
+			machine: Machine,
+			scratch_space: []bool,
+			target_configuration: []bool,
+		) -> (
+			min_buttons_pressed: int,
+			bitmask: uint,
+			found: bool,
+		) {
+			min_buttons_pressed = len(machine.buttons) + 10
+
+			// we can only do this bitmask thing because only ever 13 buttons or less on a machine. 
+			num_combinations := get_num_combinations(len(machine.buttons))
+
+			// print_config(machine.wanted_indicator_lights)
+			// fmt.println("Got:")
+			for bit_mask in 0..= num_combinations {
+				// fmt.println();
+				// print_config(scratch_space)
+				buttons_pressed, ok := try_button_presses(machine, bit_mask, scratch_space, target_configuration)
+				if !ok {continue}
+
+				if buttons_pressed < min_buttons_pressed  {
+					min_buttons_pressed = buttons_pressed
+					bitmask = bit_mask
+					found = true
+				}
+			}
+
+			return
+		}
+
 		if part_1 {
 			// just try every combination of buttons. In theory, you dont want to press any button twice, because that
 			// is just the same as not having pressed that button. '//pressing button twice is dumb' as they say
@@ -1370,126 +1430,141 @@ x.x.@@@.x.
 				on_configuration := make([]bool, len(machine.wanted_indicator_lights))
 				defer delete(on_configuration)
 
-				// we can only do this bitmask thing because only ever 13 buttons or less on a machine. 
-				num_combinations:uint = 0
-				for i in uint(0)..<uint(len(machine.buttons)) {
-					num_combinations |= (1 << i)
-				}
-
-				min_buttons_pressed := len(machine.buttons) + 1
-				found := false
-
-				// print_config(machine.wanted_indicator_lights)
-				// fmt.println("Got:")
-				for bit_mask in 0..= num_combinations {
-					slice.zero(on_configuration)
-
-					buttons_pressed := 0
-					for i in uint(0)..<uint(len(machine.buttons)) {
-						if bit_mask & (1 << i) != 0 {
-							// fmt.print(i, " ")
-							buttons_pressed += 1
-							b := machine.buttons[i]
-							for idx in b.light_indices {
-								on_configuration[idx] = !on_configuration[idx]
-							}
-						}
-					}
-					// fmt.println();
-					// print_config(on_configuration)
-
-					if slice.equal(on_configuration, machine.wanted_indicator_lights) {
-						if buttons_pressed < min_buttons_pressed  {
-							min_buttons_pressed = buttons_pressed
-							found = true
-						}
-					}
-				}
-
+				min_buttons_pressed, _, found := get_min_num_presses_for_configuration(
+					machine,
+					on_configuration,
+					machine.wanted_indicator_lights
+				)
 				if !found {
 					fmt.println(i, ":", machine)
 					assert(false)
 				}
+
+
 				// fmt.println(min_buttons_pressed)
 				fewest_required += min_buttons_pressed
 			}
 		} else {
-			// same as before. except now: foreach combination c, can we get the joltage with this combination? if so,
-			// how?
+			// I'm now doing what was described in https://www.reddit.com/r/adventofcode/comments/1pk87hl/2025_day_10_part_2_bifurcate_your_way_to_victory/
+			// 1: use 'parity' to determine what buttons need to be pressed to achieve the same odd/evenness.
+			//      Basically, if a joltage was odd, it means a button was pressed an odd number of times there, +/- some number of even presses.
+			//		The solution can then be expressed as [buttons to make joltages even] + 2 * (some other buttons). This is a reccurance relationship,
+			//      and is quite easy to write actually I think.
+			// 
+			//		Actually it is not easy as I thought. If more recursion is not possible, we need to backtrack and try another set of buttons
+			//      that will result in an even number of buttons. Damn.
 			for machine, i in machines {
-				joltages := make([]int, len(machine.wanted_indicator_lights))
-				buttons := make([dynamic]int, len(machine.buttons))
-				defer delete(joltages)
-				defer delete(buttons)
+				get_min_num_presses_for_joltage :: proc(
+					machine: Machine,
+				) -> (
+					min_buttons_pressed_total: int,
+					found_overall: bool,
+				) {
+					// power of 2 for good luck. (we only need 13 really)
+					cache := make(map[[16]int]int)
+					defer delete(cache)
 
-				// we can only do this bitmask thing because only ever 13 buttons or less on a machine. 
-				num_combinations:uint = 0
-				for i in uint(0)..<uint(len(machine.buttons)) {
-					num_combinations |= (1 << i)
-				}
+					get_key :: proc(joltages: []int) -> (result: [16]int) {
+						assert(len(joltages) <= 16)
 
-				min_buttons_pressed := len(machine.buttons) + 1
-				found := false
+						for val, i in joltages {
+							result[i] = val
+						}
 
-				// print_config(machine.wanted_indicator_lights)
-				// fmt.println("Got:")
-				for bit_mask in 0..= num_combinations {
-					combination_has_required_buttons :: proc(
-						machine: Machine,
-						bit_mask : uint,
-						joltages: []int
-					) -> bool {
-						slice.zero(joltages)
+						return
+					}
 
-						for i in uint(0)..<uint(len(machine.buttons)) {
-							b := machine.buttons[i]
+					// -1 means not found.
+					recursive :: proc(machine: Machine, wanted_joltage: []int, cache: ^map[[16]int]int) -> int {
+						key := get_key(wanted_joltage)
+						if res, ok := cache[key]; ok {return res}
 
-							if bit_mask & (1 << i) != 0 {
-								for idx in b.light_indices {
-									joltages[idx] += 1
+						indicator_scratch_space := make([]bool, len(wanted_joltage))
+						target_scratch_space    := make([]bool, len(wanted_joltage))
+						defer delete(indicator_scratch_space)
+						defer delete(target_scratch_space)
+						
+						for w_j, i in wanted_joltage {
+							target_scratch_space[i] = w_j % 2 == 1
+						}
+
+						// we can only do this bitmask thing because only ever 13 buttons or less on a machine. 
+						num_combinations := get_num_combinations(len(machine.buttons))
+
+						min_buttons_pressed := -1
+
+						// print_config(machine.wanted_indicator_lights)
+						// fmt.println("Got:")
+						for bit_mask in 0..= num_combinations {
+							// fmt.println();
+							// print_config(scratch_space)
+							buttons_pressed, ok := try_button_presses(machine, bit_mask, indicator_scratch_space, target_scratch_space)
+							if !ok {continue}
+
+							wanted_joltage_over_2 := make([]int, len(wanted_joltage))
+							defer delete(wanted_joltage_over_2)
+
+							for val, i in wanted_joltage {
+								wanted_joltage_over_2[i] = val
+							}
+							for b, i in machine.buttons {
+								if bit_mask & (1 << uint(i)) != 0 {
+									for idx in b.light_indices {
+										wanted_joltage_over_2[idx] -= 1
+									}
+								}
+							}
+
+							was_negative := false
+							for val, i in wanted_joltage {
+								if val < 0 {
+									was_negative = true
+									break;
+								}
+							}
+							if was_negative {continue}
+
+							for val, i in wanted_joltage_over_2 {
+								assert(val % 2 == 0)
+								wanted_joltage_over_2[i] /= 2
+							}
+
+							is_zero := true
+							for val in wanted_joltage_over_2 {
+								if val != 0 {
+									is_zero = false
+									break
+								}
+							}
+							val: int
+							if is_zero {
+								val = buttons_pressed
+								// fmt.println(val, "zero|", wanted_joltage)
+							} else {
+								recursive_result := recursive(machine, wanted_joltage_over_2, cache)
+								if recursive_result == -1 {continue}
+
+								val = buttons_pressed + 2 * recursive_result
+								// fmt.println(val, "not|", wanted_joltage)
+							}
+
+							if val != -1 {
+								if min_buttons_pressed == -1 || val < min_buttons_pressed {
+									min_buttons_pressed = val
 								}
 							}
 						}
 
-						for i in uint(0)..<uint(len(joltages)) {
-							wants_joltage := machine.wanted_joltages[i] > 0
-							has_joltage := joltages[i] > 0
-							if wants_joltage != has_joltage {return false}
-						}
-
-						// fmt.printfln("valid: %b", bit_mask)
-						return true
+						cache[key]=min_buttons_pressed
+						return min_buttons_pressed
 					}
-					if !combination_has_required_buttons(machine, bit_mask, joltages) {continue}
 
-					slice.zero(joltages)
-
-					buttons_pressed := 0
-
-					clear(&buttons)
-					for i in 0..<len(machine.buttons) {
-						b := machine.buttons[i]
-
-						if bit_mask & (1 << uint(i)) != 0 {
-							append(&buttons, i)
-						}
-					}
-					// TODO: try to achieve the joltages with these buttons.
-
-
-					if slice.equal(joltages, machine.wanted_joltages) {
-						if buttons_pressed < min_buttons_pressed  {
-							min_buttons_pressed = buttons_pressed
-							found = true
-						}
-					}
+					result := recursive(machine, machine.wanted_joltages, &cache)
+					return result, result != -1
 				}
+				min_buttons_pressed, found := get_min_num_presses_for_joltage(machine);
+				assert(found)
 
-				if !found {
-					fmt.println(i, ":", machine)
-					assert(false)
-				}
-				// fmt.println(min_buttons_pressed)
 				fewest_required += min_buttons_pressed
 			}
 		}
