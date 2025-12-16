@@ -18,6 +18,8 @@ read_file :: proc(path: string) -> string {
 }
 
 Day :: enum {
+	// No assists:
+
 	Day1,
 	Day2,
 	Day3,
@@ -27,9 +29,12 @@ Day :: enum {
 	Day7,
 	Day8,
 	Day9,
-	Day10,
-	Day11,
-	Day12,
+
+	// Somewhat assisted:
+
+	Day10, // Part2 - reddit - https://www.reddit.com/r/adventofcode/comments/1pk87hl/2025_day_10_part_2_bifurcate_your_way_to_victory/
+	Day11, // Needed assist from odin discord because I was using map wrong xDDD
+	Day12, // Cheesed. Did not actually implement packing, as I spoiled it for myself that I did not have to
 }
 
 days : bit_set[Day] = {
@@ -1838,5 +1843,3 @@ fft: out
 		fmt.println("can_fit", can_fit)
 	}
 }
-
-count := 0
