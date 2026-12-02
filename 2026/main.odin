@@ -54,21 +54,16 @@ dusty_shed :: proc() {
 			result *= next.id
 			fmt.println(next)
 		}
+		if part == 1 {
+			assert(result == 273992372)
+		} else {
+			assert(result == 100606968)
+		}
 		fmt.printfln("part %v: %v", part, result)
 	}
-	// Part{id = 746, count = 7}
-	// Part{id = 409, count = 6}
-	// Part{id = 898, count = 6}
-	// part 1: 273992372
-	// Part{id = 759, count = 1}
-	// Part{id = 168, count = 1}
-	// Part{id = 789, count = 2}
-	// part 2: 100606968
 }
 
 fulminating_farmland :: proc() {
-	input := read_file("./day_2.txt")
-
 	roygbv_to_idx :: proc(c: rune) -> int {
 		switch c {
 		case 'r': return 0;
@@ -81,6 +76,10 @@ fulminating_farmland :: proc() {
 		panic("WTF")
 	}
 
+	input_bytes, _ := os.read_entire_file("./day_2.txt", context.allocator)
+
+	// TODO: figure out how to do it without the conversion from bytes -> integers
+	input := strings.trim_right_space(string(input_bytes))
 	num_runes := 0
 	for r in input {num_runes += 1}
 	targets := make([]int, num_runes)
@@ -120,7 +119,11 @@ fulminating_farmland :: proc() {
 			pos += target_offset_on_segment - current_pos_on_segment
 		}
 
-		// part 1: 3337
+		if part == 1 {
+			assert(pos == 3337)
+		} else {
+			assert(pos == 5539)
+		}
 		fmt.println(pos) 
 	}
 
