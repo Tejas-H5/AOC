@@ -12,6 +12,7 @@ import pq "core:container/priority_queue"
 main :: proc() {
 	dusty_shed()
 	fulminating_farmland()
+	foggy_forest()
 }
 
 dusty_shed :: proc() {
@@ -129,6 +130,93 @@ fulminating_farmland :: proc() {
 
 }
 
+foggy_forest :: proc() {
+	file := read_file("./day_3.txt")
+
+	tree_grid := [dynamic][]bool{}
+	for line in iterate_lines(&file) {
+		line := strings.trim_right_space(line)
+
+		row := make([]bool, len(line))
+		for c, i in line {
+			row[i] = c == '#'
+		}
+
+		append(&tree_grid, row)
+	}
+
+	rows := len(tree_grid)
+	cols := len(tree_grid[0])
+
+	for part in 1..=2 {
+		fmt.println("part", part)
+
+		num_squares := 0
+		if part == 1 {
+			for row in 0..<rows {
+				for col in 0..<cols {
+					if tree_grid[row][col] {
+						size := 1
+						for row + size < rows && col + size < cols  {
+							defer size += 1
+
+							if tree_grid[row + size][col] &&
+							   tree_grid[row][col + size] &&
+							   tree_grid[row+size][col+size] {
+								num_squares += 1
+							}
+						}
+					}
+				}
+			}
+		} else {
+			for row in 0..<rows {
+				for col in 0..<cols {
+					if tree_grid[row][col] {
+						for row2 in row+1..<rows {
+							for col2 in col..<cols {
+								if tree_grid[row2][col2] {
+									// When you know the top two points, you can immediately infer
+									// the other two points. Here I'm just doing a bit of a brute
+									// force thing to find the second point.
+									// The reason why I only need to scan points with higher row/column is because
+									// a square has 4 way rotational symmetry meaning that checking the other 4 quadrants
+									// will actually yield the same square 4 more times. 
+									// So the naive check ends up coincidentally being the correct one.
+
+									d_row := row2 - row
+									d_col := col2 - col
+
+									row3 := row + d_col
+									col3 := col - d_row
+
+									row4 := row2 + d_col
+									col4 := col2 - d_row
+									if row3 < 0 || row3 >= rows || col3 < 0 || col3 >= rows { continue }
+									if row4 < 0 || row4 >= rows || col4 < 0 || col4 >= rows { continue }
+
+									if tree_grid[row3][col3] {
+										if tree_grid[row4][col4] {
+											num_squares += 1
+										}
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+
+		if part == 1 {
+			assert(num_squares == 387)
+		} else {
+			assert(num_squares == 1916)
+		}
+		fmt.println("squares: ", num_squares)
+	}
+}
+
 read_file :: proc(path: string, allocator := context.allocator) -> string {
 	f, err := os.read_entire_file(path, allocator)
 	if err != nil {
@@ -146,18 +234,6 @@ read_file :: proc(path: string, allocator := context.allocator) -> string {
 	}
 
 	return text
-}
-
-to_runes :: proc(s: string, allocator := context.allocator) -> []rune {
-	num_runes := 0
-	for r in s {num_runes += 1}
-	runes := make([]rune, num_runes, allocator)
-	i := 0
-	for r in s {
-		runes[i] = r
-		i += 1
-	}
-	return runes
 }
 
 iterate_lines :: proc(s: ^string) -> (result: string, ok: bool) {
