@@ -5,6 +5,7 @@ import "core:strconv"
 import "core:os"
 import "core:fmt"
 import "core:strings"
+import "core:bytes"
 import pq "core:container/priority_queue"
 
 // Lets see if the code I write this year is any better than last year...
@@ -13,6 +14,7 @@ main :: proc() {
 	dusty_shed()
 	fulminating_farmland()
 	foggy_forest()
+	perilous_pier()
 }
 
 dusty_shed :: proc() {
@@ -217,23 +219,97 @@ foggy_forest :: proc() {
 	}
 }
 
-read_file :: proc(path: string, allocator := context.allocator) -> string {
+perilous_pier :: proc() {
+	file := read_file("./day_4.txt")
+
+	get_min_required_instructions_for_barcode :: proc(barcode: string, allocator := context.allocator) -> []rune {
+		current_instructions: []rune
+
+		for sequence_length in 1..=len(barcode) {
+			current_instructions = make([]rune, sequence_length, allocator)
+			is_valid_sequence := true; 
+			for i in 0..<len(barcode) {
+				sequence_char := rune(barcode[i % sequence_length])
+				barcode_char  := rune(barcode[i])
+				if barcode_char != '?' {
+					if current_instructions[i % sequence_length] == 0 {
+						current_instructions[i % sequence_length] = barcode_char
+					} else if current_instructions[i % sequence_length] != barcode_char {
+						// fmt.println("letter ", i, "conflict: already have ", rune(current_instructions[i % sequence_length]), " x ", rune(barcode_char))
+						// Conflict detected. This can't be the sequence length
+						is_valid_sequence = false
+						break
+					}
+				}
+			}
+
+			if is_valid_sequence {
+				first_rune := rune(0)
+				for rune in current_instructions {
+					if rune != 0 {
+						first_rune = rune
+						break
+					}
+				}
+				if first_rune == 0 {
+					// we can make this anything really
+					first_rune = 'r'
+				}
+				for rune, i in current_instructions {
+					if rune == 0 {
+						current_instructions[i] = first_rune
+					}
+				}
+
+				break
+			}
+
+			delete(current_instructions, allocator)
+		}
+
+		return current_instructions
+	}
+
+	for part in 1..=2 {
+		list := file
+
+		num_instructions := 0
+		if part == 1 {
+			for barcode in strings.split_lines_iterator(&list) {
+				instructions := get_min_required_instructions_for_barcode(barcode)
+				defer delete(instructions)
+
+				// fmt.println("Valid sequence for", barcode, ":", current_instructions)
+				num_instructions += len(instructions)
+			}
+		} else {
+			lines := strings.split_lines(list)
+			defer delete(lines)
+
+			barcode := strings.concatenate(lines)
+			defer delete(barcode)
+
+			instructions := get_min_required_instructions_for_barcode(barcode)
+			defer delete(instructions)
+
+			num_instructions += len(instructions)
+		}
+		fmt.println("Num instructions required (part", part, "):", num_instructions)
+	}
+}
+
+read_file_bytes :: proc(path: string, allocator := context.allocator) -> []byte {
 	f, err := os.read_entire_file(path, allocator)
 	if err != nil {
 		panic(fmt.tprintf("Couldn't find file: %s", path))
 	}
 
-	// Allows iterate_lines to avoid having to check and remove the final newline
-	text := string(f)
-	suffixes := []string{"\r\n", "\n"}
-	for sf in suffixes {
-		if strings.ends_with(text, sf) {
-			text = strings.trim_suffix(text, sf)
-			break
-		}
-	}
+	return bytes.trim_right_space(f)
+}
 
-	return text
+read_file :: proc(path: string, allocator := context.allocator) -> string {
+	file := read_file_bytes(path, allocator)
+	return string(file)
 }
 
 iterate_lines :: proc(s: ^string) -> (result: string, ok: bool) {
